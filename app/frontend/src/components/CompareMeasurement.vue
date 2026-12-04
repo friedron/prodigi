@@ -96,7 +96,7 @@
             </div>
         </div>
 
-        <NextButton :nextPage="'update'" :available="pageDone" :changePage="changePage" />
+        <NextButton :nextPage="nextPage" :available="pageDone" :changePage="changePage" />
     </div>
 </template>
 
@@ -119,6 +119,7 @@ export default {
         changePage: { type: Function, required: true },
         socket: { type: Object, required: true },
         addPageDone: { type: Function, required: true },
+        nextPage: { type: String, default: "update" },
     },
     data() {
         return {

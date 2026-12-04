@@ -11,6 +11,8 @@
 
         <BackButton :prevPage="'info'" :changePage="changePage" />
 
+        <Hdf5ImportCard :socket="socket" :variablePage="variablePage" :sendInChunks="sendInChunks" />
+
         <div class="card-pro content-card mt-4">
             <div class="d-flex align-items-center justify-content-between mb-4 pb-3 border-bottom">
                 <h1 class="h3 mb-0">Definition of A-priori Uncertain Variables</h1>
@@ -97,6 +99,7 @@ import EditParamModal from "../EditParamModal.vue";
 import NextButton from "../NextButton.vue";
 import BackButton from "../BackButton.vue";
 import LogoLine from "../LogoLine.vue";
+import Hdf5ImportCard from "../Hdf5ImportCard.vue";
 
 export default {
     components: {
@@ -104,6 +107,7 @@ export default {
         NextButton,
         BackButton,
         LogoLine,
+        Hdf5ImportCard,
     },
     props: {
         socket: { type: Object, required: true },

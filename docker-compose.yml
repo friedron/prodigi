@@ -1,0 +1,16 @@
+services:
+  prodigi:
+    build:
+      context: .
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: prodigi:latest
+    ports:
+      - "${HOST_PORT:-5005}:5005"
+    volumes:
+      # Precomputed climate-resilience grids (too large for the image).
+      # Set CLIMATE_DATA_HOST_DIR in .env, e.g. /home/popbence/processed_climate_data
+      - ${CLIMATE_DATA_HOST_DIR:-./app/processed_climate_data}:/app/libraries/climate_resilience/processed_climate_data:ro
+    # Sessions live in process memory: run a single replica, and expect a
+    # restart to drop all sessions.
+    restart: unless-stopped

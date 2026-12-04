@@ -6,8 +6,12 @@ import os
 
 
 current_path = os.path.dirname(os.path.abspath(__file__))
-# processed_climate_data/ lives under app/, not app/utils/ (this file's own directory)
-DATA_DIR = os.path.join(os.path.dirname(current_path), 'processed_climate_data')
+# Defaults to app/processed_climate_data (app/, not app/utils/ - this file's own directory).
+# CLIMATE_DATA_DIR overrides it; the Docker image sets it to the volume mount point.
+DATA_DIR = os.environ.get(
+    'CLIMATE_DATA_DIR',
+    os.path.join(os.path.dirname(current_path), 'processed_climate_data'),
+)
 
 def get_windows(lat, lon, scenario, variable, value, models):
     windows = np.zeros((len(models), 12))

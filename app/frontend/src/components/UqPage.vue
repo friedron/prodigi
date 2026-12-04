@@ -411,7 +411,7 @@
         </div>
 
         <NextButton
-            :nextPage="mode === 'surrogate' || mode === 'mosaic' ? 'measurements' : 'subtract'"
+            :nextPage="'measurements'"
             :available="true"
             :changePage="changePage"
         />

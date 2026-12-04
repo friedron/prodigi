@@ -9,6 +9,7 @@ from tornado.log import access_log, app_log, gen_log
 import logging
 import logging.handlers
 from handlers.websocket import AppHandler
+from handlers import map_store
 
 base_dir = os.path.dirname(os.path.abspath(__file__))
 load_dotenv()
@@ -55,7 +56,9 @@ class MainHandler(tornado.web.RequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; "
             "script-src 'self' https://cdnjs.cloudflare.com; "
-            "style-src 'self' https://cdn.jsdelivr.net; "
+            # 'unsafe-inline' styles: plotly.js injects the <style> that stacks its SVG
+            # layers at runtime; without it charts render split apart vertically.
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
             "img-src 'self' data:; "
             "media-src 'self' blob:; "
             "connect-src 'self';",
@@ -66,6 +69,38 @@ class MainHandler(tornado.web.RequestHandler):
             self.render("index.html")
         except FileNotFoundError:
             self.write("File not found")
+class MapHandler(tornado.web.RequestHandler):
+    """Serves a folium map page from map_store for the climate module's map iframe.
+
+    The page needs inline scripts, Leaflet/jQuery/Bootstrap from CDNs and
+    OpenStreetMap tiles, so it gets its own CSP allowing exactly that instead of
+    loosening MainHandler's policy for the whole app.
+    """
+
+    CDNS = "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com"
+
+    def set_default_headers(self):
+        self.set_header("X-Content-Type-Options", "nosniff")
+        self.set_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.set_header(
+            "Content-Security-Policy",
+            "default-src 'none'; "
+            f"script-src 'unsafe-inline' {self.CDNS}; "
+            f"style-src 'unsafe-inline' {self.CDNS}; "
+            f"font-src {self.CDNS}; "
+            f"img-src data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org {self.CDNS};",
+        )
+
+    def get(self, key):
+        html = map_store.get(key)
+        if html is None:
+            self.set_status(404)
+            self.write("Map not found")
+            return
+        self.set_header("Cache-Control", "no-store")
+        self.write(html)
+
+
 class TemplateHandler(tornado.web.RequestHandler):
     def initialize(self, template_path):
         self.template_path = template_path
@@ -216,6 +251,14 @@ def main(args):
                     tornado.web.StaticFileHandler,
                     {"path": os.path.join(base_dir, "static/assets")},
                 ),
+                # Files from frontend/public (logos, icons) are referenced from the site
+                # root; without this the catch-all below would answer them with index.html.
+                (
+                    r"/(logos/.+|[^/]+\.(?:png|svg|ico))",
+                    tornado.web.StaticFileHandler,
+                    {"path": os.path.join(base_dir, "static")},
+                ),
+                (r"/maps/([0-9a-f]{32})", MapHandler),
                 (
                     r"/notebooks(?:/(.*))?",
                     DocsHandler,
@@ -229,8 +272,10 @@ def main(args):
                 ),
                 (r'/.*', MainHandler),
             ],
-            debug=True,
-            max_body_size=400 * 1024 * 1024,  # 300 MB
+            # Debug (autoreload, tracebacks in responses) stays on for local runs;
+            # the Docker image sets TORNADO_DEBUG=0.
+            debug=os.environ.get("TORNADO_DEBUG", "1") == "1",
+            max_body_size=400 * 1024 * 1024,  # 400 MB
             static_path=os.path.join(base_dir, "static"),
             template_path=os.path.join(base_dir, "static"),
             cookie_secret=os.environ.get(

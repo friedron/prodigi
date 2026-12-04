@@ -11,7 +11,7 @@
                         {{ modeObj.name }}
                     </button>
                     <ul v-if="mode === modeKey" class="nav flex-column sub-menu">
-                        <li v-for="item in visibleItems(modeObj)" :key="item.page">
+                        <li v-for="item in modeObj.items" :key="item.page">
                             <button
                                 class="nav-link sub-item"
                                 :class="{ done: isPageDone(item.page), active: activePage === item.page }"
@@ -40,8 +40,6 @@ const MENU_STRUCTURE = {
             { page: "variables", label: "Upload Features And Labels", requires: [] },
             { page: "exploratory", label: "Exploratory Data Analysis", requires: ["variables"] },
             { page: "surrogate", label: "Data-Driven Modeling", requires: ["variables"] },
-            { page: "uq", label: "UQ and Sensitivities", requires: ["surrogate"] },
-            { page: "subtract", label: "Remove External Effects", requires: ["surrogate"] },
             { page: "thresholdExceedance", label: "Detect Threshold Exceedance", requires: ["surrogate"] },
         ],
         name: "Weather Effect Modeling",
@@ -62,11 +60,13 @@ const MENU_STRUCTURE = {
     },
     inverse: {
         items: [
-            { page: "upload", label: "Upload Already Trained Data-Driven Predictive Model", requires: [] },
-            { page: "variables", label: "Upload Features And Labels", requires: [] },
-            { page: "exploratory", label: "Exploratory Data Analysis", requires: ["variables"] },
-            { page: "surrogate", label: "Data-Driven Modeling", requires: ["variables"] },
-            { page: "plot", label: "Predicted vs. Feature", requires: ["surrogate"] },
+            { page: "upload", label: "Upload Already Trained Inverse Model", requires: [] },
+            { page: "variables", label: "Variable Definition", requires: [] },
+            { page: "sample", label: "Sample And Upload QoI", requires: ["variables"] },
+            { page: "surrogate", label: "Inverse Probabilistic Modeling", requires: ["sample"] },
+            { page: "measurements", label: "Definition Of Measurements", requires: ["surrogate"] },
+            { page: "compare", label: "Link QoI And Measurement", requires: ["measurements"] },
+            { page: "inversion", label: "Variable Inversion", requires: ["compare"] },
         ],
         name: "Model Calibration — Direct Inversion (Regression-Based)",
     },
@@ -114,11 +114,6 @@ export default {
             type: Array,
             required: true,
         },
-        // Pages of the current mode to leave out of the menu (e.g. "uq" for probabilistic models).
-        hiddenPages: {
-            type: Array,
-            default: () => [],
-        },
     },
     computed: {
         menuStructure() {
@@ -126,9 +121,6 @@ export default {
         },
     },
     methods: {
-        visibleItems(modeObj) {
-            return modeObj.items.filter((item) => !this.hiddenPages.includes(item.page));
-        },
         isPageDone(page) {
             return this.completedPages.includes(page);
         },

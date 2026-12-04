@@ -22,6 +22,7 @@
                         <label for="activationFunction">Activation Function</label>
                         <select id="activationFunction" class="form-control" v-model="layer.activationFunction">
                             <option value="" selected disabled hidden>Choose Activation Function</option>
+                            <option value="gelu">Gelu</option>
                             <option value="relu">Relu</option>
                             <option value="sigmoid">Sigmoid</option>
                             <option value="tanh">Tanh</option>

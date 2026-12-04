@@ -39,7 +39,7 @@
                     v-if="localMode === 'inverse'"
                     :socket="socket"
                     @load-file="loadModel"
-                    :fileType="'.msic'"
+                    :fileType="'.inv'"
                     :loadType="'model'"
                 />
             </div>

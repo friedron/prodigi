@@ -1,0 +1,33 @@
+# VCS / editor
+.git
+.gitignore
+.vscode
+.idea
+.claude
+.gemini
+.history
+
+# Secrets - pass these at runtime, never bake them into the image
+.env
+.env.*
+
+# Dependencies and build outputs (rebuilt inside the image)
+**/node_modules
+app/frontend/dist
+app/static
+**/__pycache__
+**/*.pyc
+**/*.tsbuildinfo
+
+# Runtime / local data
+app/logs
+**/*.log
+.cache.sqlite
+**/.ipynb_checkpoints
+# 8+ GB precomputed climate grids - mounted as a volume instead (see docker-compose.yml)
+app/processed_climate_data
+
+# Docker files themselves
+Dockerfile
+docker-compose.yml
+.dockerignore

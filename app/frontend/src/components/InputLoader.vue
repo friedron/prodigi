@@ -89,7 +89,8 @@ export default {
         // socket activity" timer) means it stays up for the full duration of
         // slow parses/unpickles instead of fading out mid-request.
         this._loadCompleteHandler = () => this.closeModal();
-        this._loadEvents = ["labels_loaded", "features_loaded", "load_model", "zmean_loaded", "sigma_loaded", "building_loaded"];
+        this._loadEvents = ["labels_loaded", "features_loaded", "load_model", "zmean_loaded", "sigma_loaded", "building_loaded", "hdf5_loaded",
+                            "monitoring_input_loaded", "monitoring_output_loaded"];
         this._loadEvents.forEach(event => {
             this.socket.on(event, this._loadCompleteHandler);
         });

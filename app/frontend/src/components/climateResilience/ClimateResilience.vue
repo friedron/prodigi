@@ -46,7 +46,7 @@
             </div>
 
             <div class="map-wrapper mt-3" v-if="plotly_map">
-                <iframe :srcdoc="plotly_map" class="map-frame" scrolling="no"></iframe>
+                <iframe :src="plotly_map" class="map-frame" scrolling="no"></iframe>
             </div>
         </div>
 
@@ -203,6 +203,7 @@ import LogoLine from "../LogoLine.vue";
 import BackButton from "../BackButton.vue";
 import ReportInfo from "./ReportInfo.vue";
 import { ref } from "vue";
+import { BACKEND_URL } from "../../socket";
 
 export default {
     components: {
@@ -340,8 +341,10 @@ export default {
         this.socket.on("downloaded_climate_data", () => {
             this.pageDone = true;
         });
-        this.socket.on("plotly_map", (plotly) => {
-            this.plotly_map = plotly;
+        // The server sends a path (/maps/<key>) to the map page, not its HTML: srcdoc
+        // would inherit the app's CSP, which blocks folium's CDN scripts and map tiles.
+        this.socket.on("plotly_map", (path) => {
+            this.plotly_map = (BACKEND_URL ?? "") + path;
             this.$emit("set-loading", false);
         });
         this.socket.on("location_data", (data) => {

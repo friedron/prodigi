@@ -42,6 +42,27 @@
                 </div>
             </div>
 
+            <!-- QoI reduction (POD); JointManager has no reduced update, so not for Multi-infrastructure -->
+            <div v-if="mode !== 'multiModel'" class="row g-4 align-items-end mt-1">
+                <div class="col-md-3">
+                    <label for="podReduction" class="form-label fw-bold small text-uppercase text-muted d-flex align-items-center gap-1">
+                        QoI Reduction
+                        <Tooltip :content="'<p><b>None:</b> the likelihood uses every QoI.<br><b>POD:</b> projects the QoIs onto their leading POD (principal) components before the update and evaluates the likelihood in that reduced space. The measurement error is combined with the surrogate error on the test split.</p>'" />
+                    </label>
+                    <select id="podReduction" class="form-select" v-model="updatePage.data.podReduction">
+                        <option :value="false">None</option>
+                        <option :value="true">POD</option>
+                    </select>
+                </div>
+                <div v-if="updatePage.data.podReduction" class="col-md-3">
+                    <label for="podEnergy" class="form-label fw-bold small text-uppercase text-muted d-flex align-items-center gap-1">
+                        POD Energy
+                        <Tooltip :content="'<p>Share of the QoI variance the kept POD components must explain, e.g. 0.98 keeps the fewest components that explain 98%.</p>'" />
+                    </label>
+                    <input id="podEnergy" type="number" class="form-control" v-model.number="updatePage.data.podEnergy" step="0.01" min="0.5" max="1" />
+                </div>
+            </div>
+
             <div v-if="updatePage.mcmcProgress" class="mt-4">
                 <div class="d-flex justify-content-between small text-muted mb-1">
                     <span v-if="updatePage.mcmcProgress.phase === 'starting'">Starting MCMC…</span>
@@ -103,6 +124,19 @@
             <div class="d-flex align-items-center mb-4 pb-2 border-bottom">
                 <i class="bi bi-bar-chart-line fs-4 me-2 text-primary"></i>
                 <h2 class="h4 mb-0">Posterior Analysis</h2>
+            </div>
+
+            <div v-if="updatePage.pod" class="alert alert-success d-flex align-items-center mb-4" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i>
+                <div>
+                    POD reduction: {{ updatePage.pod.nQoi }} QoIs → {{ updatePage.pod.nReduced }} reduced
+                    coordinates ({{ (updatePage.pod.retained * 100).toFixed(1) }}% of the QoI variance kept,
+                    energy {{ updatePage.pod.energy }}).
+                    <div v-if="updatePage.pod.errorSource === 'training data'" class="small mt-1">
+                        This model was uploaded, so the surrogate error was estimated on its training data
+                        rather than on a test split; the error is likely underestimated.
+                    </div>
+                </div>
             </div>
 
             <div v-if="updatePage.mcmcPlot" class="plot-container mb-5">
@@ -224,12 +258,14 @@
 import BackButton from "./BackButton.vue";
 import LogoLine from "./LogoLine.vue";
 import OutputLoader from "./OutputLoader.vue";
+import Tooltip from "./Tooltip.vue";
 
 export default {
     components: {
         BackButton,
         LogoLine,
         OutputLoader,
+        Tooltip,
     },
     props: {
         uploadPage: { type: Object, required: true },

@@ -9,19 +9,23 @@
         />
         </div>
 
-        <BackButton :prevPage="mode === 'surrogate' ? 'uq' : 'subtract'" :changePage="changePage" />
+        <BackButton :prevPage="prevPage" :changePage="changePage" />
 
         <!-- Measurement/Targeted Labels Card -->
         <div class="card-pro content-card mb-4 mt-4">
             <div class="d-flex align-items-center mb-4 pb-2 border-bottom">
                 <i class="bi bi-rulers fs-4 me-2 text-primary"></i>
-                <h2 class="h4 mb-0" v-if="mode === 'surrogate'">Definition of Measurement</h2>
+                <h2 class="h4 mb-0" v-if="isMeasurement">Definition of Measurement</h2>
                 <h2 class="h4 mb-0" v-else>Definition of Targeted Label(s)</h2>
             </div>
 
             <div class="row align-items-center mb-4">
                 <div class="col-md-8">
-                    <p class="text-muted mb-0" v-if="mode === 'surrogate'">
+                    <p class="text-muted mb-0" v-if="isInverse">
+                        Import the measured values of your Quantities of Interest, a column per QoI.
+                        Each row is one measurement; you choose the row to invert on the Variable Inversion step.
+                    </p>
+                    <p class="text-muted mb-0" v-else-if="isMeasurement">
                         Import the mean measured values for your Quantities of Interest.
                     </p>
                     <p class="text-muted mb-0" v-else>
@@ -63,8 +67,8 @@
             </div>
         </div>
 
-        <!-- Standard Deviation/Tolerance Card -->
-        <div class="card-pro content-card mb-4">
+        <!-- Standard Deviation/Tolerance Card (Variable Inversion doesn't use a measurement-error sigma) -->
+        <div v-if="!isInverse" class="card-pro content-card mb-4">
             <div class="d-flex align-items-center mb-4 pb-2 border-bottom">
                 <i class="bi bi-plus-slash-minus fs-4 me-2 text-primary"></i>
                 <h2 class="h4 mb-0" v-if="mode === 'surrogate'">Standard Deviation of Measurement Error</h2>
@@ -117,7 +121,7 @@
 
         <NextButton
             :nextPage="'compare'"
-            :available="measurementsPage.zmean !== null && measurementsPage.sigma !== null"
+            :available="measurementsDone"
             :changePage="changePage"
         />
     </div>
@@ -150,10 +154,24 @@ export default {
             sigma_file: null,
         };
     },
+    computed: {
+        isInverse() {
+            return this.mode === "inverse";
+        },
+        isMeasurement() {
+            return this.mode === "surrogate" || this.isInverse;
+        },
+        prevPage() {
+            return this.isInverse ? "surrogate" : "uq";
+        },
+        measurementsDone() {
+            return this.measurementsPage.zmean !== null && (this.isInverse || this.measurementsPage.sigma !== null);
+        },
+    },
     watch: {
         measurementsPage: {
             handler() {
-                if (this.measurementsPage.zmean !== null && this.measurementsPage.sigma !== null) {
+                if (this.measurementsDone) {
                     this.addPageDone("measurements");
                 }
             },

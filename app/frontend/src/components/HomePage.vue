@@ -53,6 +53,12 @@
                 </div>
             </div>
         </div>
+
+        <footer class="funding-note">
+            <p>
+                This work was carried out within the PRODIGI project (AI-assisted Probabilistic Digital Twins for Reliable and Transferable Infrastructure Monitoring), which is part of the dtec.bw project “Digitisation of infrastructure structures for structural monitoring: Structural Health Monitoring” (SHM). The SHM project is funded by the Centre for Digitalisation and Technology Research of the Bundeswehr Universities (dtec.bw), financed by the European Union – NextGenerationEU.
+            </p>
+        </footer>
     </div>
 </template>
 
@@ -132,5 +138,18 @@ export default {
 .header-section {
     border-bottom: 2px solid var(--secondary);
     padding-bottom: var(--spacing-md);
+}
+
+.funding-note {
+    margin-top: var(--spacing-lg);
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--border-color);
+}
+
+.funding-note p {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin: 0;
 }
 </style>

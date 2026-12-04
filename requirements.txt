@@ -1,0 +1,21 @@
+# Python dependencies for the Docker image (pip-only mirror of env.yml).
+# Keep in sync with env.yml. ffmpeg comes from apt in the Dockerfile, and torch is
+# installed separately there so the image gets CPU wheels instead of CUDA ones.
+python-socketio
+tornado
+python-dotenv
+httpx
+reportlab
+bimquake
+digital-twinning>=2.0.10
+tabpfn  # TabPFN model of Weather Effect Modeling; downloads its weights on first use
+h5py  # simulation-file (HDF5) import
+earthkit-data
+pyuff
+mosaictools>=1.0.4
+openmeteo-requests
+requests_cache
+retry-requests
+torchnaut
+kaleido==0.2.1
+plotly<7  # plotly 7 dropped support for kaleido 0.2.x (PNG export in fig_to_binary)

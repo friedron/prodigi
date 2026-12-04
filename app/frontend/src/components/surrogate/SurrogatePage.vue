@@ -97,12 +97,13 @@
                 <div class="col-md-6" v-if="(mode === 'subtracting' && surrogatePage.modelConfig.predictionType === 'probabilistic') || mode === 'inverse'">
                     <label class="form-label fw-bold d-flex align-items-center gap-1">
                         Surrogate Model Architecture
-                        <Tooltip :content="'<p><b>MDN:</b> Mixture Density Network, predicts a full probability distribution as a mixture of Gaussians.<br><b>CRPS:</b> Trained directly against the Continuous Ranked Probability Score for probabilistic forecasts.</p>'" />
+                        <Tooltip :content="'<p><b>MDN:</b> Mixture Density Network, predicts a full probability distribution as a mixture of Gaussians.<br><b>CRPS:</b> Trained directly against the Continuous Ranked Probability Score for probabilistic forecasts.' + (mode === 'subtracting' ? '<br><b>TabPFN:</b> Pretrained tabular foundation model; predicts each output\'s distribution from the training rows in context, without gradient training. Slow without a GPU.' : '') + '</p>'" />
                     </label>
                     <select class="form-select" v-model="surrogatePage.modelConfig.modelType">
                         <option value="" selected disabled hidden>Select an architecture</option>
                         <option value="MDN">Mixture Density Network (MDN)</option>
                         <option value="CRPS">CRPS</option>
+                        <option v-if="mode === 'subtracting'" value="TabPFN">TabPFN</option>
                     </select>
                 </div>
                 <div class="col-md-6" v-if="(mode === 'subtracting' && surrogatePage.modelConfig.predictionType === 'deterministic') || mode === 'surrogate'">
@@ -121,10 +122,38 @@
             </div>
 
             <!-- Conditional Hyperparameters -->
-            <div class="hyper-config p-3 rounded bg-light border text-muted" v-if="surrogatePage.modelConfig.modelType === 'LinReg'">
-                Linear Regression has no hyperparameters to configure.
-            </div>
-            <div class="hyper-config p-3 rounded bg-light border" v-else-if="surrogatePage.modelConfig.modelType">
+            <div class="hyper-config p-3 rounded bg-light border" v-if="surrogatePage.modelConfig.modelType">
+                <div v-if="['gPCE', 'GBT', 'LinReg'].includes(surrogatePage.modelConfig.modelType)" class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold d-flex align-items-center gap-1">
+                            Cross-Validation Folds
+                            <Tooltip :content="'<p>Optional k-fold cross-validation on the training split before the final fit (e.g. 9). Leave empty to skip it.</p>'" />
+                        </label>
+                        <input type="number" class="form-control" min="2" step="1" placeholder="None" v-model="surrogatePage.modelConfig.kFold" />
+                    </div>
+                </div>
+
+                <div v-if="surrogatePage.modelConfig.modelType === 'TabPFN'" class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold d-flex align-items-center gap-1">
+                            Ensemble Members
+                            <Tooltip :content="'<p>Number of TabPFN estimators averaged per output (n_estimators).</p>'" />
+                        </label>
+                        <input type="number" class="form-control" min="1" step="1" v-model="surrogatePage.modelConfig.tabpfnConfig.nEstimators" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold d-flex align-items-center gap-1">
+                            Copula Folds
+                            <Tooltip :content="'<p>Folds of the out-of-fold scores that estimate the correlation between the outputs (k_fold, at least 2).</p>'" />
+                        </label>
+                        <input type="number" class="form-control" min="2" step="1" v-model="surrogatePage.modelConfig.tabpfnConfig.kFold" />
+                    </div>
+                    <div class="col-12 small text-muted">
+                        TabPFN keeps the training rows as context instead of fitting weights. Without a GPU on the server it is slow and
+                        limited to 1000 training rows.
+                    </div>
+                </div>
+
                 <div v-if="surrogatePage.modelConfig.modelType === 'gPCE'" class="row g-3">
                     <div class="col-md-4">
                         <label class="form-label fw-bold d-flex align-items-center gap-1">
@@ -294,7 +323,7 @@
                                 <option value="none">None</option>
                             </select>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-6" v-if="surrogatePage.modelConfig.modelType === 'DNN'">
                             <label class="form-label fw-bold">Loss Function</label>
                             <select class="form-select" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.loss">
                                 <option value="mse">Mean Squared Error</option>
@@ -306,16 +335,38 @@
                             <label class="form-label fw-bold">Optimizer</label>
                             <select class="form-select" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.optimizer">
                                 <option value="adam">Adam</option>
+                                <option value="adamw">AdamW</option>
                                 <option value="RMSprop">RMSprop</option>
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Epochs</label>
-                            <input type="number" class="form-control" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.epochs" />
+                            <label class="form-label fw-bold d-flex align-items-center gap-1">
+                                Max. Epochs
+                                <Tooltip :content="'<p>Upper limit of the training epochs; training stops earlier when the validation loss stops improving (see Patience).</p>'" />
+                            </label>
+                            <input type="number" class="form-control" min="1" step="1" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.max_epoch" />
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Batch Size</label>
-                            <input type="number" class="form-control" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.batch_size" />
+                            <input type="number" class="form-control" min="1" step="1" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.batch_size" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold d-flex align-items-center gap-1">
+                                Patience
+                                <Tooltip :content="'<p>Early stopping: epochs without improvement of the validation loss before training stops. The best weights are kept.</p>'" />
+                            </label>
+                            <input type="number" class="form-control" min="0" step="1" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.max_patience" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Learning Rate</label>
+                            <input type="number" class="form-control" min="0" step="any" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.lr" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold d-flex align-items-center gap-1">
+                                Weight Decay
+                                <Tooltip :content="'<p>L2 regularization of the network weights.</p>'" />
+                            </label>
+                            <input type="number" class="form-control" min="0" step="any" v-model="surrogatePage.modelConfig.nnConfig.trainConfig.weight_decay" />
                         </div>
                     </div>
                 </div>
@@ -330,15 +381,15 @@
             </div>
 
             <p v-if="mode === 'inverse'" class="text-muted small">
-                In direct inversion the model input is the <b>measured response</b> and the model output
-                is the <b>parameter to infer</b> — the reverse of a forward surrogate.
+                The model is trained as an <b>inverse</b> model: it maps the selected <b>QoIs</b> (model input)
+                to the selected <b>parameters</b> (model output), the reverse of a forward surrogate.
             </p>
 
             <div class="row g-4">
                 <div class="col-md-6">
                     <div class="selection-box border rounded p-3 bg-white">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="fw-bold">{{ mode === 'inverse' ? 'Measured Responses (model input)' : 'Features (Input)' }}</span>
+                            <span class="fw-bold">{{ mode === 'inverse' ? 'Parameters to Infer (model output)' : 'Features (Input)' }}</span>
                             <div class="btn-group btn-group-sm">
                                 <button class="btn btn-outline-secondary py-0 px-2" @click="toggleAll('variables', true)">All</button>
                                 <button class="btn btn-outline-secondary py-0 px-2" @click="toggleAll('variables', false)">None</button>
@@ -356,7 +407,7 @@
                 <div class="col-md-6">
                     <div class="selection-box border rounded p-3 bg-white">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="fw-bold">{{ mode === 'inverse' ? 'Parameters to Infer (model output)' : 'Labels (Output)' }}</span>
+                            <span class="fw-bold">{{ mode === 'inverse' ? 'QoIs (model input)' : 'Labels (Output)' }}</span>
                             <div class="btn-group btn-group-sm">
                                 <button class="btn btn-outline-secondary py-0 px-2" @click="toggleAll('labels', true)">All</button>
                                 <button class="btn btn-outline-secondary py-0 px-2" @click="toggleAll('labels', false)">None</button>
@@ -479,8 +530,8 @@
             </div>
         </div>
 
-        <NextButton v-if="mode !== 'inverse'" :nextPage="skipUq ? 'subtract' : 'uq'" :available="surrogatePage.trainResult === 'Done'" :changePage="changePage" />
-        <NextButton v-if="mode === 'inverse'" :nextPage="'plot'" :available="surrogatePage.trainResult === 'Done'" :changePage="changePage" />
+        <NextButton v-if="mode !== 'inverse'" :nextPage="mode === 'subtracting' ? 'thresholdExceedance' : 'uq'" :available="surrogatePage.trainResult === 'Done'" :changePage="changePage" />
+        <NextButton v-if="mode === 'inverse'" :nextPage="'measurements'" :available="surrogatePage.trainResult === 'Done'" :changePage="changePage" />
         
         <EditLayerModal
             v-if="showModal"
@@ -517,7 +568,6 @@ export default {
         socket: { type: Object, required: true },
         changePage: { type: Function, required: true },
         addPageDone: { type: Function, required: true },
-        skipUq: { type: Boolean, default: false },
     },
     data() {
         return {

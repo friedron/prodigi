@@ -167,7 +167,7 @@
         </div>
 
         <NextButton
-            :nextPage="'exploratory'"
+            :nextPage="mode === 'inverse' ? 'surrogate' : 'exploratory'"
             :available="variablePage.samples.length > 0 && Object.keys(variablePage.qoiTable).length > 0"
             :changePage="changePage"
         />

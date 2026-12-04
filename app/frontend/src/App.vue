@@ -2,7 +2,6 @@
 import LogoBar from "./components/LogoBar.vue";
 import ImageLightbox from "./components/ImageLightbox.vue";
 import MeasurementsPage from "./components/surrogate/MeasurementsPage.vue";
-import SubtractEffects from "./components/subtracting/SubtractEffects.vue";
 import ParamPage from "./components/surrogate/ParamPage.vue";
 import ParamPageDD from "./components/subtracting/ParamPageDD.vue";
 import Sidebar from "./components/Sidebar.vue";
@@ -18,7 +17,7 @@ import SampleQoIPage from "./components/surrogate/SampleQoIPage.vue";
 import CompareMeasurement from "./components/CompareMeasurement.vue";
 import Exploratory from "./components/subtracting/Exploratory.vue";
 import ThresholdExceedance from "./components/subtracting/ThresholdExceedance.vue";
-import PredictedVsFeaturePage from "./components/PredictedVsFeaturePage.vue";
+import VariableInversionPage from "./components/VariableInversionPage.vue";
 import LoadingIndicator from "./components/LoadingIndicator.vue";
 </script>
 <template>
@@ -30,7 +29,6 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
             :mode="mode"
             :activePage="activePage"
             :completedPages="completedPages"
-            :hiddenPages="hiddenPages"
             @change-page="changePage"
             @change-mode="changeMode"
         />
@@ -60,7 +58,7 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
                 :sendInChunks="sendInChunks"
             />
             <ParamPage
-                v-if="activePage === 'variables' && (mode === 'surrogate' || mode === 'mosaic')"
+                v-if="activePage === 'variables' && (mode === 'surrogate' || mode === 'mosaic' || mode === 'inverse')"
                 v-model:variablePage="variablePage"
                 :socket="socket"
                 :changePage="changePage"
@@ -77,9 +75,8 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
                 :sendInChunks="sendInChunks"
             />
             <ParamPageDD
-                v-if="activePage === 'variables' && (mode === 'subtracting' || mode === 'inverse')"
+                v-if="activePage === 'variables' && mode === 'subtracting'"
                 v-model:variablePage="variablePage"
-                :mode="mode"
                 :socket="socket"
                 :changePage="changePage"
                 :addPageDone="addPageDone"
@@ -101,17 +98,13 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
                 :socket="socket"
                 :changePage="changePage"
                 :addPageDone="addPageDone"
-                :skipUq="skipUq"
             />
-            <PredictedVsFeaturePage
-                v-if="activePage === 'plot'"
-                :mode="mode"
-                :variablePage="variablePage"
-                :surrogatePage="surrogatePage"
+            <VariableInversionPage
+                v-if="activePage === 'inversion'"
+                v-model:variableInversionPage="variableInversionPage"
                 :socket="socket"
                 :changePage="changePage"
                 :addPageDone="addPageDone"
-                :sendInChunks="sendInChunks"
                 :convertToBase64="convertToBase64"
                 @set-loading="setLoading"
             />
@@ -126,25 +119,12 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
                 :isLoading="isLoading"
                 @set-loading="setLoading"
             />
-            <SubtractEffects
-                v-if="activePage === 'subtract'"
-                v-model:subtractPage="subtractPage"
-                :variablePage="variablePage"
-                :surrogatePage="surrogatePage"
-                :socket="socket"
-                :changePage="changePage"
-                :skipUq="skipUq"
-                @set-loading="setLoading"
-                :convertToBase64="convertToBase64"
-            />
             <ThresholdExceedance
                 v-if="activePage === 'thresholdExceedance'"
                 v-model:subtractPage="subtractPage"
-                :variablePage="variablePage"
                 :socket="socket"
                 :changePage="changePage"
                 :sendInChunks="sendInChunks"
-                :skipUq="skipUq"
                 @set-loading="setLoading"
             />
             <MeasurementsPage
@@ -171,6 +151,7 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
                 :qoi="Object.keys(variablePage.qoiTable)"
                 :measured="Object.keys(measurementsPage.zmean)"
                 :mode="mode"
+                :nextPage="mode === 'inverse' ? 'inversion' : 'update'"
                 :socket="socket"
                 :changePage="changePage"
                 :addPageDone="addPageDone"
@@ -205,8 +186,8 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
             <p>
                 © 2025 Main developer: SZTAKI
             </p>
-            <p>Version: Beta 1.4</p>
-            <p>Last Updated: 2026-02-20</p>
+            <p>Version: Beta 1.0</p>
+            <p>Last Updated: 2026-11-18</p>
         </div>
         <ImageLightbox />
         <Teleport to="body">
@@ -242,7 +223,6 @@ export default {
         ClimateResilience,
         MeasurementsPage,
         MeasurementsPageMulti,
-        SubtractEffects,
         UpdatePage,
         HomePage,
         InfoPage,
@@ -251,22 +231,7 @@ export default {
         CompareMeasurement,
         Exploratory,
         ImageLightbox,
-        PredictedVsFeaturePage,
-    },
-    computed: {
-        // Probabilistic weather-effect models (MDN/CRPS) don't support the UQ page,
-        // so it's dropped from the sidebar and from the Next/Back flow.
-        skipUq() {
-            return this.mode === "subtracting" && ["MDN", "CRPS"].includes(this.surrogatePage.trainedModelType);
-        },
-        hiddenPages() {
-            return this.skipUq ? ["uq"] : [];
-        },
-    },
-    watch: {
-        skipUq(skip) {
-            if (skip && this.activePage === "uq") this.changePage("surrogate");
-        },
+        VariableInversionPage,
     },
     methods: {
         getDefaultData() {
@@ -293,6 +258,7 @@ export default {
                     nModes: 0,
                     nNodes: 0,
                     samples: [],
+                    hdf5: null, // summary of the last simulation file loaded
                 },
                 surrogatePage: {
                     selectedLayer: null,
@@ -346,12 +312,22 @@ export default {
                                 ],
                                 outputAF: "none",
                             },
+                            // Training stops early on the validation loss.
                             trainConfig: {
                                 optimizer: "adam",
                                 loss: "mse",
-                                epochs: 5,
+                                max_epoch: 100,
                                 batch_size: 64,
+                                max_patience: 20,
+                                lr: 0.001,
+                                weight_decay: 0.000001,
                             },
+                        },
+                        // Optional k-fold cross-validation of gPCE / GBT / LinReg; empty = none.
+                        kFold: "",
+                        tabpfnConfig: {
+                            nEstimators: 8,
+                            kFold: 3,
                         },
                         mdnConfig: {
                             initConfig: {
@@ -407,14 +383,36 @@ export default {
                     selectedQoI: null,
                 },
                 subtractPage: {
-                    input: {},
-                    output: {},
-                    threshold: 0.1,
+                    // Monitoring files: { columns, rows, timeIndex } summaries and file names.
+                    input: null,
+                    output: null,
+                    inputFile: null,
+                    outputFile: null,
+                    // Columns of the trained/loaded model (the training features and labels).
+                    modelInputs: [],
+                    modelOutputs: [],
                     selectedFeatures: [],
+                    plotOutputs: [],
+                    // Remained effects over time: reference quantile band and warning width.
+                    bandLow: 0.01,
+                    bandHigh: 0.99,
+                    ratio: 0.2,
+                    threshold: 0.1,
+                    plot: null,
+                    alertPlot: null,
+                    alert: null,
                     problematicRows: null,
+                    problematicCount: null,
                     errorRatio: null,
                     referenceStats: null,
                     monitoringStats: null,
+                },
+                variableInversionPage: {
+                    selectedRow: 0, // measurement row to invert
+                    nSamples: 2000,
+                    plot: null,
+                    stats: null,
+                    warning: null,
                 },
                 measurementsPage: {
                     zmean: null,
@@ -427,7 +425,10 @@ export default {
                         nwalkers: 32,
                         nburn: 50,
                         niter: 150,
+                        podReduction: false, // reduce the QoIs with POD before the update
+                        podEnergy: 0.98,
                     },
+                    pod: null, // { nQoi, nReduced, energy, retained, errorSource } of the last reduced update
                     mcmcPlot: null,
                     multiPlots: [],
                     mean: null,
@@ -615,7 +616,11 @@ export default {
                 // A later reconnect on the open page mustn't re-apply this older state.
                 store.removeItem("ui_state");
             }
-            if (restored && saved) Object.assign(this.$data, saved);
+            // Over the defaults, so settings added since the state was saved still exist.
+            if (restored && saved) {
+                const merged = deepMerge(this.getDefaultData(), saved);
+                for (const key of Object.keys(saved)) this.$data[key] = merged[key];
+            }
         });
         socket.on("error", (data) => {
             console.log("error: ", data);
@@ -659,8 +664,20 @@ export default {
             this.addPageDone("upload");
         });
         socket.on("variables", (data) => {
-            this.variablePage.data.variables = data;
+            // The variable editor finds variables by id; the server doesn't send one.
+            this.variablePage.data.variables = data.map((v) => ({ id: this.generateId(), ...v }));
         });
+        socket.on("hdf5_loaded", (data) => {
+            this.variablePage.hdf5 = data;
+            this.addPageDone("variables");
+            if (this.mode !== "subtracting") this.addPageDone("sample");
+        });
+        // A separate upload replaces part of what the simulation file loaded.
+        for (const event of ["features_loaded", "labels_loaded"]) {
+            socket.on(event, () => {
+                this.variablePage.hdf5 = null;
+            });
+        }
         socket.on("sample", (data) => {
             this.variablePage.samples = data;
         });
@@ -691,6 +708,11 @@ export default {
         });
         socket.on("outputQoi", (data) => {
             this.surrogatePage.outputQoI = data;
+        });
+        // A newly trained or loaded model invalidates the previous inversion result.
+        socket.on("inverse_posterior_cleared", () => {
+            Object.assign(this.variableInversionPage, { plot: null, stats: null, warning: null });
+            this.completedPages = this.completedPages.filter((p) => p !== "inversion");
         });
         socket.on("mosaic_subdomains", (data) => {
             this.surrogatePage.mosaicSubdomains = data;
@@ -756,12 +778,16 @@ export default {
             if (this.mode === "mosaic") {
                 link.download = "model.msic";
             }
+            if (this.mode === "inverse") {
+                link.download = "model.inv";
+            }
             link.click();
             URL.revokeObjectURL(url);
         });
         socket.on("zmean", (data) => {
             this.measurementsPage.zmean = data;
-            if (this.measurementsPage.sigma) {
+            // Variable Inversion needs no measurement-error sigma.
+            if (this.measurementsPage.sigma || this.mode === "inverse") {
                 this.addPageDone("measurements");
             }
         });
@@ -800,6 +826,7 @@ export default {
             this.updatePage.mean = data["mean"];
             this.updatePage.variance = data["variance"];
             this.updatePage.map = data["map"];
+            this.updatePage.pod = data["pod"] ?? null;
             this.updatePage.mcmcProgress = null;
             this.setLoading(false);
             // The server renders the walk animation right after this event.
@@ -830,23 +857,37 @@ export default {
                 });
             this.setLoading(false);
         });
+        socket.on("model_io", ({ inputs, outputs }) => {
+            const page = this.subtractPage;
+            page.modelInputs = inputs;
+            page.modelOutputs = outputs;
+            // Keep a selection that still fits the model; otherwise start from all
+            // features and the first six outputs (the plot's default).
+            const features = (page.selectedFeatures || []).filter((f) => inputs.includes(f));
+            page.selectedFeatures = features.length ? features : [...inputs];
+            const shown = (page.plotOutputs || []).filter((o) => outputs.includes(o));
+            page.plotOutputs = shown.length ? shown : outputs.slice(0, 6);
+        });
         socket.on("subtract_input", (data) => {
             this.subtractPage.input = data;
         });
         socket.on("subtract_output", (data) => {
             this.subtractPage.output = data;
         });
+        socket.on("monitoring_input_loaded", ({ filename }) => {
+            this.subtractPage.inputFile = filename;
+        });
+        socket.on("monitoring_output_loaded", ({ filename }) => {
+            this.subtractPage.outputFile = filename;
+        });
         socket.on("subtract_data", (data) => {
             this.setLoading(false);
-            this.convertToBase64(data["fig"])
-                .then((base64Image) => {
-                    this.subtractPage.plot = base64Image;
-                })
-                .catch((err) => {
-                    console.error(err);
-                });
+            this.setImageFromPayload((img) => { this.subtractPage.plot = img; }, data["fig"]);
+            this.setImageFromPayload((img) => { this.subtractPage.alertPlot = img; }, data["alert_fig"]);
+            this.subtractPage.alert = data["alert"];
             this.subtractPage.errorRatio = data["error_ratio"];
             this.subtractPage.problematicRows = data["problematic_rows"];
+            this.subtractPage.problematicCount = data["problematic_count"];
             this.subtractPage.referenceStats = data["reference_statistics"];
             this.subtractPage.monitoringStats = data["monitoring_statistics"];
         });

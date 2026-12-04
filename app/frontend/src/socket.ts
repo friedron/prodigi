@@ -3,7 +3,13 @@ import { loadingControls } from "./loadingState";
 
 const SESSION_KEY = "session_token";
 
-const socket = io("http://localhost:5005", {
+// In dev the Vite server and backend run as separate processes, so point at the backend
+// directly. In a production build (served by server.py, e.g. in Docker) connect to the
+// origin the page came from. VITE_BACKEND_URL overrides both.
+export const BACKEND_URL: string | undefined =
+    import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:5005" : undefined);
+
+const socket = io(BACKEND_URL, {
     // Sent on every (re)connect so the server can give this tab its session back,
     // or the last session left (see saveUiState) if this tab doesn't have one yet.
     auth: (cb) => cb({

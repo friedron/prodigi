@@ -9,7 +9,7 @@
             />
         </div>
 
-        <div class="card-pro content-card">
+        <div v-if="descriptions[mode]" class="card-pro content-card">
             
             <div class="description-text mb-5" v-html="descriptions[mode]"></div>
 
@@ -109,15 +109,14 @@ export default {
                 `,
                 inverse: `
                     <h3>Model Calibration — Direct Inversion (Regression-Based)</h3>
-                    <p>Calibrate a model by learning the inverse map directly: a regression from
-                    <b>measured responses → parameters</b>, trained on simulated pairs. The model input
-                    is what a forward model produces as output, and the model output is its input —
-                    so at inference a single forward pass turns a measurement into a parameter estimate,
-                    with no per-measurement MCMC.</p>
+                    <p>Calibrate a model by learning the inverse map directly: a probabilistic regression from
+                    <b>QoIs (measured responses) → parameters</b>, trained on simulated pairs. At inference a
+                    single forward pass turns a measurement into posterior samples of the parameters,
+                    replacing the per-measurement MCMC.</p>
                     <ul>
-                        <li>Upload measured responses as the model input and parameters as the model output</li>
-                        <li>Train a probabilistic regressor (MDN or CRPS) for calibrated uncertainty</li>
-                        <li>Inspect predicted parameter vs. response with confidence bands</li>
+                        <li>Define the parameter variables and sample or upload the QoI data</li>
+                        <li>Train an inverse probabilistic model (MDN or CRPS)</li>
+                        <li>Upload and link the measurement, then run the Variable Inversion: posterior samples, MAP and posterior plot</li>
                     </ul>
                 `,
                 multiModel: `
