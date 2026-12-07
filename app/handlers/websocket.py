@@ -1366,7 +1366,7 @@ class AppHandler(socketio.AsyncNamespace):
                 prior = model.QoI[outputs]
                 if len(prior) > 5000:
                     prior = prior.sample(n=5000, random_state=0)
-                grid = model.plot_posterior(prior, samples, map_point=map_df)
+                grid = model.plot_posterior(samples_df, map_point=map_df, X_train=prior)
                 try:
                     png = self._render_png(grid)
                 finally:
@@ -1718,12 +1718,13 @@ class AppHandler(socketio.AsyncNamespace):
             means = [obj["zmean"] for obj in self.data[sid]["models"].values()]
             sigmas = [obj["sigma"] for obj in self.data[sid]["models"].values()]
             joint_manager = self.data[sid]["joint_manager"]
-            untrack = self._track_mcmc_progress(
-                sid, joint_manager, data["nwalkers"], data["nburn"], data["niter"]
-            )
+            # The Update page's settings are shared with the single-model update; only the
+            # MCMC ones apply here (JointManager has no POD-reduced update).
+            mcmc = {key: int(data[key]) for key in ("nwalkers", "nburn", "niter")}
+            untrack = self._track_mcmc_progress(sid, joint_manager, **mcmc)
             try:
                 await asyncio.to_thread(
-                    functools.partial(joint_manager.update, means, sigmas, **data)
+                    functools.partial(joint_manager.update, means, sigmas, **mcmc)
                 )
             finally:
                 untrack()
@@ -1898,26 +1899,37 @@ class AppHandler(socketio.AsyncNamespace):
     # --- Demo Handlers ---
     async def on_data_driven_demo(self, sid):
         try:
-            d_path = os.path.join(BASE_DIR, "demo/data/sine_data")
-            with open(os.path.join(d_path, "model.ddpm"), "rb") as f:
-                m = pickle.load(f)
+            # Nonlinear temperature -> frequency example, as in weather_effect_substraction.ipynb:
+            # gPCE (p=4, 9-fold CV) on the first 80% of the rows; the training split is the
+            # healthy reference and the last 20% (test split) the monitoring period.
+            d_path = os.path.join(BASE_DIR, "demo/data/nonlinear")
+            x_name, y_name = "example_nonlinear_x.csv", "example_nonlinear_y.csv"
+            x_df = read_table_csv(os.path.join(d_path, x_name))
+            y_df = read_table_csv(os.path.join(d_path, y_name))
+            m = gPCE(get_variableset_from_data(x_df), y_df.columns.tolist(), p=4)
+            x_t, x_v, y_t, y_v = m.train_test_split(
+                x_df, y_df, train_test_ratio=0.8, random_seed=1997, split_type="no_shuffle"
+            )
+            await asyncio.to_thread(m.train, x_t, y_t, k_fold=9)
             self.ensure_dataframes(m)
+            ind_m, over_m = await asyncio.to_thread(m.evaluate_model, y_t, x_v, y_v)
+
             self.data[sid].update({
-                "model": m, "variableset": m.Q, "qoi": m.QoI, "selected_qoi": m.QoI,
-                "sample": m.samples, "selected_sample": m.samples,
-                "zmean": pd.read_csv(os.path.join(d_path, "example_z_m_df.csv")),
-                "sigma": pd.read_csv(os.path.join(d_path, "example_sigma_df.csv")),
-                "subtract_input": read_table_csv(os.path.join(d_path, "example_x_df.csv"), time_index=True),
-                "subtract_output": read_table_csv(os.path.join(d_path, "example_y_df.csv"), time_index=True),
+                "model": m, "variableset": m.Q, "filtered_variableset": m.Q,
+                "sample": x_df, "qoi": y_df,
+                "selected_sample": x_df, "selected_qoi": y_df,
+                "train_val_split": {"x_train": x_t, "x_val": x_v, "y_train": y_t, "y_val": y_v},
+                "subtract_input": x_v, "subtract_output": y_v,
             })
             await self.send_model(sid)
-            await self.emit("outputQoi", m.QoI.columns.tolist(), to=sid)
-            await self.emit("zmean", self.data[sid]["zmean"].to_dict(), to=sid)
-            await self.emit("sigma", self.data[sid]["sigma"].to_dict(), to=sid)
-            await self.emit("subtract_input", self.monitoring_summary(self.data[sid]["subtract_input"]), to=sid)
-            await self.emit("subtract_output", self.monitoring_summary(self.data[sid]["subtract_output"]), to=sid)
+            await self.emit("train_metrics", {"individual": ind_m.to_dict(), "overall": over_m}, to=sid)
+            await self.emit("subtract_input", self.monitoring_summary(x_v), to=sid)
+            await self.emit("subtract_output", self.monitoring_summary(y_v), to=sid)
+            await self.emit("monitoring_input_loaded", {"filename": f"{x_name} (test split)"}, to=sid)
+            await self.emit("monitoring_output_loaded", {"filename": f"{y_name} (test split)"}, to=sid)
             await self.emit("demo_done", to=sid)
         except Exception as e:
+            logging.error(f"Weather Effect Demo error: {e}")
             await self.emit("error", f"Demo error: {e}", to=sid)
 
     async def on_hybrid_demo(self, sid):
@@ -1937,6 +1949,44 @@ class AppHandler(socketio.AsyncNamespace):
             await self.emit("demo_done", to=sid)
         except Exception as e:
             await self.emit("error", f"Hybrid Demo error: {e}", to=sid)
+
+    async def on_inverse_demo(self, sid):
+        try:
+            # Spring 1 toy problem: an inverse MDN (t_1 -> m1, k1) trained as in
+            # inverse_toy_example.ipynb, pre-trained instead of running the training loop.
+            d_path = os.path.join(BASE_DIR, "demo/data/spring_data")
+            x_df = pd.read_csv(os.path.join(d_path, "spring1_x_df.csv"))
+            y_df = pd.read_csv(os.path.join(d_path, "spring1_y_df.csv"))
+            with open(os.path.join(d_path, "spring1_inverse.inv"), "rb") as f:
+                model = await asyncio.to_thread(restricted_loads, f.read())
+            self.ensure_dataframes(model)
+            # Same split as the training: the "y" are the parameters, the "x" the QoIs.
+            # train_test_split overwrites samples/QoI with its (forward-ordered) arguments;
+            # keep the inverse model's training frames (QoIs, parameters).
+            trained_frames = (model.samples, model.QoI)
+            y_t, y_v, x_t, x_v = model.train_test_split(
+                x_df, y_df, train_test_ratio=0.8, random_seed=1997, split_type="no_shuffle"
+            )
+            model.samples, model.QoI = trained_frames
+            ind_m, over_m = await asyncio.to_thread(self.evaluate_probabilistic, model, y_t, x_v, y_v)
+
+            self.data[sid].pop("inverse_posterior", None)
+            self.data[sid].pop("name_pairs", None)
+            await self.emit("inverse_posterior_cleared", to=sid)
+            self.data[sid].update({
+                "model": model, "variableset": model.Q, "filtered_variableset": model.Q,
+                "sample": x_df, "qoi": y_df,
+                "selected_sample": x_df, "selected_qoi": y_df,
+                "train_val_split": {"x_train": x_t, "x_val": x_v, "y_train": y_t, "y_val": y_v},
+                "zmean": pd.read_csv(os.path.join(d_path, "z_spring1_df.csv")),
+            })
+            await self.send_model(sid)
+            await self.emit("train_metrics", {"individual": ind_m.to_dict(), "overall": over_m}, to=sid)
+            await self.emit("zmean", self.data[sid]["zmean"].to_dict(), to=sid)
+            await self.emit("demo_done", to=sid)
+        except Exception as e:
+            logging.error(f"Direct Inversion Demo error: {e}")
+            await self.emit("error", f"Direct Inversion Demo error: {e}", to=sid)
 
     async def on_multi_model_demo(self, sid):
         try:

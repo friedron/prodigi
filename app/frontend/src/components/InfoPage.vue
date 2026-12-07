@@ -49,6 +49,11 @@
                         <i v-else class="bi bi-play-circle"></i>
                         {{ demoLoading ? "Loading…" : "Run Demo" }}
                     </button>
+                    <button v-if="mode === 'inverse'" class="btn-pro btn-secondary" @click="inverseDemo" :disabled="demoLoading">
+                        <span v-if="demoLoading" class="btn-spinner"></span>
+                        <i v-else class="bi bi-play-circle"></i>
+                        {{ demoLoading ? "Loading…" : "Run Demo" }}
+                    </button>
                     <button v-if="mode === 'multiModel'" class="btn-pro btn-secondary" @click="multiModelDemo" :disabled="demoLoading">
                         <span v-if="demoLoading" class="btn-spinner"></span>
                         <i v-else class="bi bi-play-circle"></i>
@@ -166,6 +171,10 @@ export default {
         async hybridDemo() {
             this.startDemoLoading();
             await this.socket.emit("hybrid_demo");
+        },
+        async inverseDemo() {
+            this.startDemoLoading();
+            await this.socket.emit("inverse_demo");
         },
         async multiModelDemo() {
             this.startDemoLoading();

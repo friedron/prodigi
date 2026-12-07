@@ -178,16 +178,11 @@ import LoadingIndicator from "./components/LoadingIndicator.vue";
             />
         </div>
         <div class="footer">
-            <img
-                alt="Logo"
-                class="img-fluid"
-                style="max-height: 5vh; margin: 0.5rem"
-            />
             <p>
-                © 2025 Main developer: SZTAKI
+                © 2026 Main developer: SZTAKI
             </p>
-            <p>Version: Beta 1.0</p>
-            <p>Last Updated: 2026-11-18</p>
+            <p>Version: Beta 1.1</p>
+            <p>Last Updated: 2026-12-07</p>
         </div>
         <ImageLightbox />
         <Teleport to="body">
