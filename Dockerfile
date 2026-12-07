@@ -37,10 +37,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # torch is a hard dependency of digital-twinning. Install it first from the
-# CPU index (the default PyPI wheel on Linux pulls in several GB of CUDA libs),
-# then pin it so the requirements install below cannot swap it out.
-# For a GPU image pass e.g. --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
-ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+# CUDA 12.8 index (needs an NVIDIA driver >= 570 on the host to use the GPU; without
+# a GPU torch falls back to the CPU), then pin it so the requirements install below
+# cannot swap it out. For an older driver pass e.g.
+# --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu126, for a smaller
+# CPU-only image https://download.pytorch.org/whl/cpu.
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
 RUN pip install --index-url "${TORCH_INDEX_URL}" torch \
  && pip freeze | grep -i '^torch==' > /tmp/torch-constraint.txt
 

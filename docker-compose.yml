@@ -3,8 +3,17 @@ services:
     build:
       context: .
       args:
-        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu128}
     image: prodigi:latest
+    # Needs the NVIDIA driver and NVIDIA Container Toolkit on the host; the app uses
+    # cuda:0 when torch sees a GPU.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     ports:
       - "${HOST_PORT:-5005}:5005"
     volumes:
